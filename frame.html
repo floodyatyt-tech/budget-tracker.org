@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> Budget Tracker</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center p-4">
+<div class="max-w-4xl w-full mx-auto bg-white p-8 rounded-3xl shadow-2xl flex flex-col md:flex-row space-y-8 md:space-y-0 md:space-x-8">
+
+    <!-- Left Column: Summary and Forms -->
+    <div class="w-full md:w-1/2 flex flex-col space-y-8">
+        <h1 class="text-4xl font-extrabold text-center text-gray-800 tracking-tight">
+            Visual Budget Tracker
+        </h1>
+
+        <!-- Summary Section -->
+        <div class="bg-gray-50 p-6 rounded-2xl shadow-inner border border-gray-200">
+            <h2 class="text-2xl font-bold text-gray-700 mb-4">My Budget</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
+                <div class="p-4 bg-green-50 rounded-lg shadow">
+                    <p class="text-sm text-gray-500">Income</p>
+                    <p id="income-display" class="text-2xl font-bold text-green-600">₹0.00</p>
+                </div>
+                <div class="p-4 bg-red-50 rounded-lg shadow">
+                    <p class="text-sm text-gray-500">Spent</p>
+                    <p id="spent-display" class="text-2xl font-bold text-red-600">₹0.00</p>
+                </div>
+                <div class="p-4 bg-blue-50 rounded-lg shadow">
+                    <p class="text-sm text-gray-500">Remaining</p>
+                    <p id="remaining-display" class="text-2xl font-bold text-blue-600">₹0.00</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Set Spending Limit -->
+        <div class="bg-gray-50 p-6 rounded-2xl shadow-inner border border-gray-200">
+            <h2 class="text-2xl font-bold text-gray-700 mb-4">Set Spending Limit</h2>
+            <div class="flex items-center space-x-2">
+                <input type="number" id="limit-input" placeholder="Enter amount"
+                       class="flex-grow p-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                <button id="set-limit-btn"
+                        class="bg-blue-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-blue-700 transition-all shadow-md">
+                    Set
+                </button>
+            </div>
+            <p id="limit-message" class="mt-2 text-sm font-medium text-gray-600"></p>
+        </div>
+
+        <!-- Add Transaction Form -->
+        <div class="bg-gray-50 p-6 rounded-2xl shadow-inner border border-gray-200">
+            <h2 class="text-2xl font-bold text-gray-700 mb-4">Add Transaction</h2>
+            <form id="transaction-form" class="flex flex-col space-y-4">
+                <div class="flex space-x-2">
+                    <select id="type-select"
+                            class="p-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all flex-grow">
+                        <option value="income">▲</option>
+                        <option value="purchase">▼</option>
+                    </select>
+                    <input type="number" id="amount-input" placeholder="Amount"
+                           class="p-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all flex-grow">
+                </div>
+                <div class="flex space-x-2">
+                    <select id="category-select"
+                            class="p-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all flex-grow">
+                        <option value="" disabled selected>Select Category</option>
+                        <option value="food">Food</option>
+                        <option value="transportation">Transportation</option>
+                        <option value="entertainment">Entertainment</option>
+                        <option value="utilities">Utilities</option>
+                        <option value="other">Other</option>
+                    </select>
+                    <input type="text" id="description-input" placeholder="Description"
+                           class="p-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all flex-grow">
+                </div>
+                <button type="submit"
+                        class="w-full bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700 transition-all shadow-md">
+                    Add Transaction
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Right Column: Charts and History -->
+    <div class="w-full md:w-1/2 flex flex-col space-y-8">
+        <!-- Pie Chart Section -->
+        <div class="bg-gray-50 p-6 rounded-2xl shadow-inner border border-gray-200">
+            <h2 class="text-2xl font-bold text-gray-700 mb-4">Spending Breakdown</h2>
+            <canvas id="spending-chart" class="w-full h-auto"></canvas>
+        </div>
+
+        <!-- Transaction History -->
+        <div class="bg-gray-50 p-6 rounded-2xl shadow-inner border border-gray-200 max-h-96 overflow-y-auto">
+            <h2 class="text-2xl font-bold text-gray-700 mb-4">Transaction History</h2>
+            <ul id="transaction-list" class="space-y-4">
+                <!-- Transactions will be dynamically added here -->
+            </ul>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Global variables for app state - no database connection
+    let spendingChart;
+    let spendingLimit = 0;
+    let transactions = [];
+
+    // Data structure for transactions
+    const categories = {
+        'food': { name: 'Food', color: '#6366f1' },
+        'transportation': { name: 'Transportation', color: '#a855f7' },
+        'entertainment': { name: 'Entertainment', color: '#ec4899' },
+        'utilities': { name: 'Utilities', color: '#f59e0b' },
+        'other': { name: 'Other', color: '#6b7280' },
+    };
+
+    const incomeDisplay = document.getElementById('income-display');
+    const spentDisplay = document.getElementById('spent-display');
+    const remainingDisplay = document.getElementById('remaining-display');
+    const transactionForm = document.getElementById('transaction-form');
+    const typeSelect = document.getElementById('type-select');
+    const amountInput = document.getElementById('amount-input');
+    const categorySelect = document.getElementById('category-select');
+    const descriptionInput = document.getElementById('description-input');
+    const transactionList = document.getElementById('transaction-list');
+    const setLimitBtn = document.getElementById('set-limit-btn');
+    const limitInput = document.getElementById('limit-input');
+    const limitMessage = document.getElementById('limit-message');
+
+    // Main app initialization
+    window.onload = function() {
+        updateUI();
+    };
+
+    // Function to update the entire UI based on current data
+    function updateUI() {
+        // Calculate totals
+        let totalIncome = 0;
+        let totalSpent = 0;
+        const categoryBreakdown = {};
+
+        transactions.forEach(t => {
+            const amount = parseFloat(t.amount);
+            if (t.type === 'income') {
+                totalIncome += amount;
+            } else {
+                totalSpent += amount;
+                const category = t.category;
+                if (category) {
+                    categoryBreakdown[category] = (categoryBreakdown[category] || 0) + amount;
+                }
+            }
+        });
+
+        const remaining = totalIncome - totalSpent;
+
+        // Update summary displays
+        incomeDisplay.textContent = `₹${totalIncome.toFixed(2)}`;
+        spentDisplay.textContent = `₹${totalSpent.toFixed(2)}`;
+        remainingDisplay.textContent = `₹${remaining.toFixed(2)}`;
+
+        // Check spending limit
+        if (spendingLimit > 0) {
+            if (totalSpent > spendingLimit) {
+                limitMessage.textContent = `You have exceeded your spending limit of ₹${spendingLimit.toFixed(2)}!`;
+                limitMessage.classList.remove('text-gray-600', 'text-green-600');
+                limitMessage.classList.add('text-red-600');
+            } else {
+                const remainingLimit = spendingLimit - totalSpent;
+                limitMessage.textContent = `₹${remainingLimit.toFixed(2)} remaining on your limit.`;
+                limitMessage.classList.remove('text-red-600');
+                limitMessage.classList.add('text-green-600');
+            }
+        } else {
+            limitMessage.textContent = 'No limit set.';
+            limitMessage.classList.remove('text-red-600', 'text-green-600');
+            limitMessage.classList.add('text-gray-600');
+        }
+
+        // Update chart and history
+        updateChart(categoryBreakdown);
+        renderTransactionList(transactions);
+    }
+
+    // This function is now called after a new limit is set
+    function updateLimitDisplay() {
+        limitInput.value = spendingLimit;
+    }
+
+    // Function to update the pie chart
+    function updateChart(data) {
+        const ctx = document.getElementById('spending-chart').getContext('2d');
+
+        // If there's no data to display, show a message instead of a blank chart
+        if (Object.keys(data).length === 0) {
+            if (spendingChart) {
+                spendingChart.destroy();
+            }
+            ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+            ctx.fillStyle = '#6b7280';
+            ctx.font = '16px Inter';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const x = ctx.canvas.width / 2;
+            const y = ctx.canvas.height / 2;
+            ctx.fillText("No spending data yet!", x, y);
+            return;
+        }
+
+        const chartData = {
+            labels: Object.keys(data).map(key => categories[key] ? categories[key].name : key),
+            datasets: [{
+                data: Object.values(data),
+                backgroundColor: Object.keys(data).map(key => categories[key] ? categories[key].color : '#6b7280'),
+                hoverOffset: 4
+            }]
+        };
+
+        const config = {
+            type: 'doughnut',
+            data: chartData,
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                    },
+                    title: {
+                        display: true,
+                        text: 'Spending by Category',
+                        font: { size: 16, weight: 'bold' }
+                    }
+                }
+            }
+        };
+
+        if (spendingChart) {
+            spendingChart.destroy();
+        }
+        spendingChart = new Chart(ctx, config);
+    }
+
+    // Function to render the transaction history list
+    function renderTransactionList(transactions) {
+        transactionList.innerHTML = ''; // Clear previous list
+
+        if (transactions.length === 0) {
+            transactionList.innerHTML = '<li class="text-gray-500 text-center py-4">No transactions yet. Add one above!</li>';
+            return;
+        }
+
+        // Sort transactions by timestamp (most recent first)
+        transactions.sort((a, b) => b.timestamp - a.timestamp);
+
+        transactions.forEach(t => {
+            const li = document.createElement('li');
+            const isIncome = t.type === 'income';
+            const sign = isIncome ? '+' : '-';
+            const color = isIncome ? 'text-green-600' : 'text-red-600';
+            const arrow = isIncome ? '▲' : '▼'; // Unicode arrow icons
+
+            li.className = 'flex items-center justify-between p-4 bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-shadow';
+            li.innerHTML = `
+                    <div class="flex items-center space-x-4">
+                        <span class="text-2xl ${color}">${arrow}</span>
+                        <div>
+                            <p class="font-medium text-gray-800">${t.description || t.category || (isIncome ? 'Income' : 'Purchase')}</p>
+                            <p class="text-sm text-gray-500">${new Date(t.timestamp).toLocaleDateString()}</p>
+                        </div>
+                    </div>
+                    <p class="font-bold text-lg ${color}">${sign}₹${parseFloat(t.amount).toFixed(2)}</p>
+                `;
+            transactionList.appendChild(li);
+        });
+    }
+
+    // Event listener for adding a new transaction
+    transactionForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+
+        const type = typeSelect.value;
+        const amount = parseFloat(amountInput.value);
+        const category = categorySelect.value;
+        const description = descriptionInput.value || '';
+
+        if (isNaN(amount) || amount <= 0) {
+            // Using a custom modal instead of alert
+            alert("Please enter a valid amount.");
+            return;
+        }
+
+        if (type === 'purchase' && !category) {
+            alert("Please select a category for purchases.");
+            return;
+        }
+
+        const transactionData = {
+            type: type,
+            amount: amount,
+            category: category || 'income',
+            description: description,
+            timestamp: new Date().getTime() // Using a timestamp for sorting
+        };
+
+        transactions.push(transactionData);
+        updateUI();
+
+        // Clear the form fields
+        transactionForm.reset();
+        categorySelect.value = ""; // Reset to placeholder
+    });
+
+    // Event listener for setting the spending limit
+    setLimitBtn.addEventListener('click', () => {
+        const newLimit = parseFloat(limitInput.value);
+
+        if (isNaN(newLimit) || newLimit < 0) {
+            alert("Please enter a valid spending limit.");
+            return;
+        }
+
+        spendingLimit = newLimit;
+        updateUI();
+        updateLimitDisplay(); // Call to update the input field
+    });
+
+    // Simple alert replacement function
+    function alert(message) {
+        const modal = document.createElement('div');
+        modal.style.cssText = `
+                position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+                background: rgba(0,0,0,0.5); display: flex; align-items: center;
+                justify-content: center; z-index: 1000;
+            `;
+        const content = document.createElement('div');
+        content.style.cssText = `
+                background: white; padding: 2rem; border-radius: 1rem;
+                box-shadow: 0 4px 6px rgba(0,0,0,0.1); text-align: center;
+                max-width: 90%;
+            `;
+        content.innerHTML = `<p class="mb-4">${message}</p><button class="bg-blue-600 text-white px-4 py-2 rounded-lg">OK</button>`;
+        content.querySelector('button').addEventListener('click', () => document.body.removeChild(modal));
+        modal.appendChild(content);
+        document.body.appendChild(modal);
+    }
+</script>
+</body>
+</html>
